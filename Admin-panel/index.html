@@ -96,12 +96,19 @@
 
     <label>
       رابط API (Base URL)
-      <input id="apiBase" type="url" placeholder="https://your-backend.example.com" dir="ltr" />
+      <input id="apiBase" type="url" placeholder="https://gh-0z0n.onrender.com" dir="ltr" />
     </label>
 
     <label>
+      بريد المدير لتوليد التوكن
+      <input id="loginEmail" type="email" value="daiareziouk86@gmail.com" dir="ltr" />
+    </label>
+
+    <button id="loginBtn" class="primary" type="button">تسجيل دخول المدير وجلب التوكن</button>
+
+    <label>
       توكن المدير (Bearer Token)
-      <input id="adminToken" type="password" placeholder="الصق توكن المدير هنا" dir="ltr" />
+      <input id="adminToken" type="password" placeholder="يُملأ تلقائياً أو الصق التوكن هنا" dir="ltr" />
     </label>
 
     <label>
@@ -122,7 +129,7 @@
 
     <label>
       الاسم الظاهر
-      <input id="newDisplayName" type="text" placeholder="مثال: أحمد بن علي" />
+      <input id="newDisplayName" type="text" placeholder="مثال: daiaav" />
     </label>
 
     <label>
@@ -148,17 +155,19 @@
   </main>
 
   <script>
+    const DEFAULT_API_BASE = 'https://gh-0z0n.onrender.com';
     const STORAGE_BASE = 'trustsponsor_admin_api_base';
     const STORAGE_TOKEN = 'trustsponsor_admin_token';
 
     const apiBaseEl = document.getElementById('apiBase');
+    const loginEmailEl = document.getElementById('loginEmail');
     const adminTokenEl = document.getElementById('adminToken');
     const userIdEl = document.getElementById('userId');
     const usersCountEl = document.getElementById('usersCount');
     const pendingOtpsEl = document.getElementById('pendingOtps');
     const statusMsgEl = document.getElementById('statusMsg');
 
-    apiBaseEl.value = localStorage.getItem(STORAGE_BASE) || '';
+    apiBaseEl.value = localStorage.getItem(STORAGE_BASE) || DEFAULT_API_BASE;
     adminTokenEl.value = localStorage.getItem(STORAGE_TOKEN) || '';
 
     function setStatus(msg, type = '') {
@@ -182,6 +191,35 @@
       const headers = { 'Content-Type': 'application/json' };
       if (token) headers.Authorization = `Bearer ${token}`;
       return headers;
+    }
+
+    async function loginAdmin() {
+      try {
+        const { base } = getConfig();
+        const email = loginEmailEl.value.trim();
+        if (!email) {
+          throw new Error('أدخل بريد المدير أولاً');
+        }
+        setStatus('جاري تسجيل الدخول واستخراج التوكن...');
+        const res = await fetch(`${base}/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.token) {
+          throw new Error(data.error || data.message || `HTTP ${res.status}`);
+        }
+        adminTokenEl.value = data.token;
+        localStorage.setItem(STORAGE_TOKEN, data.token);
+        if (data.user?.id) {
+          userIdEl.value = data.user.id;
+        }
+        setStatus('تم استخراج التوكن وحفظه بنجاح', 'ok');
+        await loadSummary();
+      } catch (err) {
+        setStatus(err.message || 'تعذر تسجيل الدخول', 'err');
+      }
     }
 
     async function loadSummary() {
@@ -279,15 +317,19 @@
       }
     }
 
+    document.getElementById('loginBtn').addEventListener('click', loginAdmin);
     document.getElementById('refreshBtn').addEventListener('click', loadSummary);
     document.getElementById('verifyBtn').addEventListener('click', verifyUser);
     document.getElementById('createUserBtn').addEventListener('click', createUser);
 
-    if (apiBaseEl.value.trim()) {
+    if (apiBaseEl.value.trim() && adminTokenEl.value.trim()) {
       loadSummary();
+    } else if (apiBaseEl.value.trim()) {
+      setStatus('اضغط "تسجيل دخول المدير وجلب التوكن" أو الصق التوكن ثم اضغط تحديث');
     } else {
       setStatus('أدخل رابط API وتوكن المدير ثم اضغط تحديث');
     }
   </script>
 </body>
 </html>
+
