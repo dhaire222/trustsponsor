@@ -10,6 +10,7 @@ import marketplaceRouter from './routes/marketplace';
 import adminControlRouter from './routes/adminControl';
 import marketplaceChatRouter from './routes/marketplaceChat';
 import billingRouter from './routes/billing';
+import authRouter from './routes/auth';
 import { otpRouter } from './routes/otp';
 import { jwtAuthMiddleware } from './middleware/jwtAuth';
 import { adminOnly } from './middleware/adminOnly';
@@ -86,6 +87,7 @@ app.use('/api', verificationUploadRouter);
 app.use('/api', marketplaceRouter);
 app.use('/api/marketplace', marketplaceChatRouter);
 app.use('/api/billing', billingRouter);
+app.use('/auth', authRouter);
 app.use('/auth/otp', otpRouter);
 
 // 404 handler
@@ -117,3 +119,4 @@ async function shutdown(signal: string): Promise<void> {
 
 process.on('SIGINT', () => void shutdown('SIGINT'));
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
+
