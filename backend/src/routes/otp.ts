@@ -321,4 +321,5 @@ otpRouter.post(
   }
 );
 
-export default router;
+export default otpRouter;
+
