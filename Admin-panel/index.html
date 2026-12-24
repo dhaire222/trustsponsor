@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TrustSponsor — لوحة التحكم السريعة</title>
+  <style>
+    :root {
+      --bg: #070d16;
+      --card: #0f172a;
+      --border: #24344d;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #10b981;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      background: radial-gradient(circle at top, #102422, var(--bg) 60%);
+      color: var(--text);
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    .card {
+      width: 100%;
+      max-width: 460px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+      display: grid;
+      gap: 14px;
+    }
+    h1 { margin: 0; font-size: 20px; }
+    h2 { margin: 0; font-size: 16px; }
+    hr {
+      border: 0;
+      border-top: 1px solid var(--border);
+      width: 100%;
+      margin: 4px 0;
+    }
+    .stats {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .stats strong { color: var(--text); }
+    label { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+    input, select {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+    }
+    .row { display: flex; gap: 10px; }
+    button {
+      flex: 1;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .primary {
+      background: var(--accent);
+      color: #04120c;
+      border-color: var(--accent);
+    }
+    .secondary {
+      background: #132036;
+      color: var(--text);
+    }
+    .status { font-size: 13px; min-height: 20px; color: var(--muted); }
+    .status.err { color: var(--danger); }
+    .status.ok { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>تحكم الإدارة السريع</h1>
+
+    <div class="stats">
+      <div>المستخدمون: <strong id="usersCount">-</strong></div>
+      <div>OTP معلق: <strong id="pendingOtps">-</strong></div>
+    </div>
+
+    <label>
+      رابط API (Base URL)
+      <input id="apiBase" type="url" placeholder="https://your-backend.example.com" dir="ltr" />
+    </label>
+
+    <label>
+      توكن المدير (Bearer Token)
+      <input id="adminToken" type="password" placeholder="الصق توكن المدير هنا" dir="ltr" />
+    </label>
+
+    <label>
+      معرّف المستخدم (ID)
+      <input id="userId" type="text" placeholder="معرّف المستخدم (ID)" dir="ltr" />
+    </label>
+
+    <div class="row">
+      <button id="verifyBtn" class="primary" type="button">تأكيد بريد وهاتف</button>
+      <button id="refreshBtn" class="secondary" type="button">تحديث</button>
+    </div>
+
+    <div id="statusMsg" class="status"></div>
+
+    <hr />
+
+    <h2>إنشاء حساب جديد</h2>
+
+    <label>
+      الاسم الظاهر
+      <input id="newDisplayName" type="text" placeholder="مثال: أحمد بن علي" />
+    </label>
+
+    <label>
+      البريد الإلكتروني
+      <input id="newEmail" type="email" placeholder="user@example.com" dir="ltr" />
+    </label>
+
+    <label>
+      رقم الهاتف
+      <input id="newPhone" type="tel" placeholder="+213..." dir="ltr" />
+    </label>
+
+    <label>
+      نوع الحساب (Role)
+      <select id="newRole">
+        <option value="promoter">مروّج / رياضي (promoter)</option>
+        <option value="organization">جهة / راعٍ (organization)</option>
+        <option value="admin">مدير (admin)</option>
+      </select>
+    </label>
+
+    <button id="createUserBtn" class="secondary" type="button">إنشاء الحساب</button>
+  </main>
+
+  <script>
+    const STORAGE_BASE = 'trustsponsor_admin_api_base';
+    const STORAGE_TOKEN = 'trustsponsor_admin_token';
+
+    const apiBaseEl = document.getElementById('apiBase');
+    const adminTokenEl = document.getElementById('adminToken');
+    const userIdEl = document.getElementById('userId');
+    const usersCountEl = document.getElementById('usersCount');
+    const pendingOtpsEl = document.getElementById('pendingOtps');
+    const statusMsgEl = document.getElementById('statusMsg');
+
+    apiBaseEl.value = localStorage.getItem(STORAGE_BASE) || '';
+    adminTokenEl.value = localStorage.getItem(STORAGE_TOKEN) || '';
+
+    function setStatus(msg, type = '') {
+      statusMsgEl.textContent = msg;
+      statusMsgEl.className = `status ${type}`.trim();
+    }
+
+    function getConfig() {
+      const base = apiBaseEl.value.trim().replace(/\/+$/, '');
+      const token = adminTokenEl.value.trim();
+      localStorage.setItem(STORAGE_BASE, base);
+      localStorage.setItem(STORAGE_TOKEN, token);
+
+      if (!base) {
+        throw new Error('أدخل رابط API أولاً');
+      }
+      return { base, token };
+    }
+
+    function buildHeaders(token) {
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      return headers;
+    }
+
+    async function loadSummary() {
+      try {
+        const { base, token } = getConfig();
+        setStatus('جاري جلب الملخص...');
+        const res = await fetch(`${base}/api/admin/summary`, {
+          headers: buildHeaders(token),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || data.message || `HTTP ${res.status}`);
+        }
+        usersCountEl.textContent = data.usersTotal ?? 0;
+        pendingOtpsEl.textContent = data.pendingOtps ?? 0;
+        setStatus('تم تحديث البيانات بنجاح', 'ok');
+      } catch (err) {
+        usersCountEl.textContent = '-';
+        pendingOtpsEl.textContent = '-';
+        setStatus(err.message || 'تعذر الاتصال بواجهة الإدارة', 'err');
+      }
+    }
+
+    async function verifyUser() {
+      try {
+        const { base, token } = getConfig();
+        const userId = userIdEl.value.trim();
+        if (!userId) {
+          throw new Error('أدخل معرّف المستخدم (ID)');
+        }
+        setStatus('جاري تحديث حالة التحقق...');
+        const res = await fetch(
+          `${base}/api/admin/users/${encodeURIComponent(userId)}/verify`,
+          {
+            method: 'PATCH',
+            headers: buildHeaders(token),
+            body: JSON.stringify({
+              email_verified: true,
+              phone_verified: true,
+            }),
+          }
+        );
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || data.message || `HTTP ${res.status}`);
+        }
+        setStatus('تم تأكيد البريد والهاتف للمستخدم', 'ok');
+        await loadSummary();
+      } catch (err) {
+        setStatus(err.message || 'تعذر تحديث المستخدم', 'err');
+      }
+    }
+
+    async function createUser() {
+      try {
+        const { base, token } = getConfig();
+        const display_name = document.getElementById('newDisplayName').value.trim();
+        const email = document.getElementById('newEmail').value.trim();
+        const phone = document.getElementById('newPhone').value.trim();
+        const role = document.getElementById('newRole').value;
+
+        if (!email && !phone) {
+          throw new Error('أدخل البريد الإلكتروني أو رقم الهاتف');
+        }
+
+        setStatus('جاري إنشاء الحساب...');
+        const res = await fetch(`${base}/api/admin/users`, {
+          method: 'POST',
+          headers: buildHeaders(token),
+          body: JSON.stringify({
+            display_name: display_name || undefined,
+            email: email || undefined,
+            phone: phone || undefined,
+            role,
+          }),
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || data.message || `HTTP ${res.status}`);
+        }
+
+        if (data.user?.id) {
+          userIdEl.value = data.user.id;
+        }
+
+        document.getElementById('newDisplayName').value = '';
+        document.getElementById('newEmail').value = '';
+        document.getElementById('newPhone').value = '';
+
+        setStatus(`تم إنشاء الحساب بنجاح (ID: ${data.user?.id || ''})`, 'ok');
+        await loadSummary();
+      } catch (err) {
+        setStatus(err.message || 'تعذر إنشاء الحساب', 'err');
+      }
+    }
+
+    document.getElementById('refreshBtn').addEventListener('click', loadSummary);
+    document.getElementById('verifyBtn').addEventListener('click', verifyUser);
+    document.getElementById('createUserBtn').addEventListener('click', createUser);
+
+    if (apiBaseEl.value.trim()) {
+      loadSummary();
+    } else {
+      setStatus('أدخل رابط API وتوكن المدير ثم اضغط تحديث');
+    }
+  </script>
+</body>
+</html>
