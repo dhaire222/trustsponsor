@@ -218,15 +218,20 @@
         setStatus('تم استخراج التوكن وحفظه بنجاح', 'ok');
         await loadSummary();
       } catch (err) {
-        setStatus(err.message || 'تعذر تسجيل الدخول', 'err');
+        const msg = err instanceof TypeError ? `Network/CORS: ${err.message}` : err.message;
+        setStatus(msg || 'تعذر تسجيل الدخول', 'err');
       }
     }
 
     async function loadSummary() {
       try {
         const { base, token } = getConfig();
+        if (!token) {
+          throw new Error('أدخل أو ولّد توكن المدير أولاً');
+        }
         setStatus('جاري جلب الملخص...');
         const res = await fetch(`${base}/api/admin/summary`, {
+          method: 'GET',
           headers: buildHeaders(token),
         });
         const data = await res.json().catch(() => ({}));
@@ -239,7 +244,8 @@
       } catch (err) {
         usersCountEl.textContent = '-';
         pendingOtpsEl.textContent = '-';
-        setStatus(err.message || 'تعذر الاتصال بواجهة الإدارة', 'err');
+        const msg = err instanceof TypeError ? `Network/CORS: ${err.message}` : err.message;
+        setStatus(msg || 'تعذر الاتصال بواجهة الإدارة', 'err');
       }
     }
 
@@ -269,7 +275,8 @@
         setStatus('تم تأكيد البريد والهاتف للمستخدم', 'ok');
         await loadSummary();
       } catch (err) {
-        setStatus(err.message || 'تعذر تحديث المستخدم', 'err');
+        const msg = err instanceof TypeError ? `Network/CORS: ${err.message}` : err.message;
+        setStatus(msg || 'تعذر تحديث المستخدم', 'err');
       }
     }
 
@@ -313,7 +320,8 @@
         setStatus(`تم إنشاء الحساب بنجاح (ID: ${data.user?.id || ''})`, 'ok');
         await loadSummary();
       } catch (err) {
-        setStatus(err.message || 'تعذر إنشاء الحساب', 'err');
+        const msg = err instanceof TypeError ? `Network/CORS: ${err.message}` : err.message;
+        setStatus(msg || 'تعذر إنشاء الحساب', 'err');
       }
     }
 
@@ -332,4 +340,4 @@
   </script>
 </body>
 </html>
-
+ 
